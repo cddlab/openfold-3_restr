@@ -181,11 +181,11 @@ openfold3-msa = { no-default-feature = true, features = [
 
 [feature.openfold3-editable.pypi-dependencies]
 openfold3 = { path = ".", editable = true }
-rgi-toolkit = { git = "https://github.com/cddlab/rgi_toolkit.git" }
+rgi-toolkit = { git = "https://github.com/cddlab/rgi_toolkit.git", tag = "v1.0.0" }
 
 [feature.openfold3-editable-full.pypi-dependencies]
 openfold3 = { path = ".", editable = true, extras = ["deepspeed", "dev"] }
-rgi-toolkit = { git = "https://github.com/cddlab/rgi_toolkit.git" }
+rgi-toolkit = { git = "https://github.com/cddlab/rgi_toolkit.git", tag = "v1.0.0" }
 
 [feature.not-in-pypi.target.linux.dependencies]
 hmmer = "*"
