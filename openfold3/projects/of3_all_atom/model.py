@@ -26,6 +26,7 @@ import torch
 from ml_collections import ConfigDict
 from torch import nn
 
+from openfold3.core.data.resources.residues import MoleculeType
 from openfold3.core.model.feature_embedders.input_embedders import (
     InputEmbedderAllAtom,
     MSAModuleEmbedder,
@@ -48,6 +49,17 @@ from openfold3.core.utils.permutation_alignment import (
 from openfold3.core.utils.tensor_utils import add, tensor_tree_map
 
 MODEL_VERSION = torch.tensor([2, 0, 0], dtype=torch.float32)
+
+
+def _ligand_conformer_optin(atom_array) -> bool:
+    """True if a ligand atom opts into conformer restraints (no rgi_toolkit import)."""
+    if (
+        atom_array is None
+        or "conformer_restraints" not in atom_array.get_annotation_categories()
+    ):
+        return False
+    ligand = atom_array.molecule_type_id == MoleculeType.LIGAND
+    return bool((atom_array.conformer_restraints & ligand).any())
 
 
 class OffloadModules(Enum):
@@ -396,19 +408,20 @@ class OpenFold3(nn.Module):
 
             # RGI: build a per-structure CombinedRestraints from the (per-query)
             # restraints_config + AtomArray, both carried as non-tensor pseudo-
-            # features. None when RGI is unused. dict_multimap wraps them in a
+            # features. None when RGI is unused; a ligand opt-in alone applies the
+            # default conformer restraints. dict_multimap wraps them in a
             # one-element list per batch item (inference batch=1), so unwrap.
             combined_restraints = None
             _rc = batch.get("restraints_config")
             if isinstance(_rc, list):
                 _rc = _rc[0] if _rc else None
-            if _rc:
+            _aa = batch.get("atom_array")
+            if isinstance(_aa, list):
+                _aa = _aa[0] if _aa else None
+            if _rc or _ligand_conformer_optin(_aa):
                 from rgi_toolkit.combined import CombinedRestraints
                 from rgi_toolkit.openfold3.adapter import Openfold3Adapter
 
-                _aa = batch["atom_array"]
-                if isinstance(_aa, list):
-                    _aa = _aa[0]
                 _smiles_by_chain = batch.get("smiles_by_chain")
                 if isinstance(_smiles_by_chain, list):
                     _smiles_by_chain = _smiles_by_chain[0] if _smiles_by_chain else None
@@ -434,6 +447,8 @@ class OpenFold3(nn.Module):
                     nbatch=no_rollout_samples,
                     config=_rc,
                 )
+                if not combined_restraints.is_active():
+                    combined_restraints = None
 
             # TODO: Add back triton and cueq APB kernel
             atom_positions_predicted = self.sample_diffusion(
